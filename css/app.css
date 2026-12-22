@@ -178,6 +178,8 @@ body {
   align-items: start;
 }
 .field-wide { grid-column: 1 / -1; }
+/* Turns in the box of the Download dialog, where the name comes. A click goes through to the box. */
+.name-spinner { position: absolute; left: 13px; top: calc(50% - .5rem); pointer-events: none; }
 /* The buttons below the text of a file name. */
 .token-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .token-row > .btn { padding: 1px 8px; font-size: .8rem; }

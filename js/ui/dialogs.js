@@ -79,19 +79,24 @@
     formats.forEach(function (f) { values[f.id] = Object.assign(DL.defaultFormatOptions(f), opts.lastOptions && opts.lastOptions[f.id] || {}); });
     var many = !!opts.files; // True when the workflow applies to many files. The name is then the name of the zip file.
     // opts.nameLater: a promise of the name that a File Name step gives, or of '' to use opts.baseName.
-    // Until it comes, the box is empty and the button waits. The user can write a name at any time, and
+    // Until it comes, the box shows a spinner and the button waits. The user can write a name at any time, and
     // that name stays.
     var pending = !!opts.nameLater;
     var suggested = ''; // with no extension
-    var name = U.el('input', { type: 'text', class: 'form-control', placeholder: pending ? DL.t('dialog.namePending') : null });
+    var name = U.el('input', { type: 'text', class: 'form-control' });
+    var spinner = U.el('span', { class: 'name-spinner spinner-border spinner-border-sm text-secondary', role: 'status', hidden: !pending },
+      [U.el('span', { class: 'visually-hidden', text: DL.t('dialog.namePending') })]);
     var suggest = function (base) {
       suggested = base;
       if (!name.value.trim()) name.value = base + (many ? '.zip' : current.extension);
     };
     if (!pending) suggest(opts.baseName);
     var go; // the main button
-    var updateGo = function () { go.disabled = pending && !name.value.trim(); };
-    name.addEventListener('input', updateGo);
+    var updatePending = function () {
+      go.disabled = pending && !name.value.trim();
+      spinner.hidden = !pending || !!name.value; // text of the user takes the place of the spinner
+    };
+    name.addEventListener('input', updatePending);
     var optionsBox = U.el('div');
     var fmt = U.select(formats.map(function (f) { return { value: f.id, label: f.label }; }), current.id, function (v) {
       var prev = current;
@@ -115,7 +120,7 @@
       opts.note ? U.el('div', { class: 'alert py-2 mb-0 ' + (opts.warn ? 'alert-warning' : 'alert-info'), text: opts.note }) : null,
       fileList,
       U.el('div', {}, [U.el('label', { class: 'form-label mb-1', text: DL.t('dialog.format') }), fmt]),
-      U.el('div', {}, [U.el('label', { class: 'form-label mb-1', text: DL.t('dialog.fileName') }), name]),
+      U.el('div', {}, [U.el('label', { class: 'form-label mb-1', text: DL.t('dialog.fileName') }), U.el('div', { class: 'position-relative' }, [name, spinner])]),
       optionsBox
     ]);
     go = U.el('button', { type: 'button', class: 'btn btn-primary', disabled: pending, onclick: function () {
@@ -141,7 +146,7 @@
       opts.nameLater.catch(function () { return ''; }).then(function (base) {
         pending = false;
         suggest(base || opts.baseName);
-        updateGo();
+        updatePending();
       });
     }
   };

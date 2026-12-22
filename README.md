@@ -75,7 +75,8 @@ For example, `{workflow} {min:Order Date} to {max:Order Date}` gives
 - With more than one File Name step, the last one before the downloaded data counts.
 - A character that a file name cannot hold, such as `/`, becomes `-`. A placeholder with no value
   leaves out the separator after it.
-- When the workflow runs on many files, the step names each file in the zip.
+- When the workflow runs on many files, the step does not name the zip file. It names each file in the zip. The
+  step and the Download dialog say so.
 - The `dl` command does not use the name. It writes to the file that `-o` names.
 
 ### JavaScript Row Edit

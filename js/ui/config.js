@@ -120,6 +120,9 @@
 
     var rbox = this.el.querySelector('[data-role=result]');
     U.empty(rbox);
+    if (step.opId === 'fileName' && step.enabled !== false && st.source.options.multiFile === 'batch') {
+      rbox.appendChild(U.el('div', { class: 'alert alert-warning py-2 mb-0 mt-2' }, [U.el('i', { class: 'bi bi-exclamation-triangle me-1' }), DL.t('config.fileNameBatch')]));
+    }
     if (step.enabled === false) {
       rbox.appendChild(U.el('div', { class: 'alert alert-secondary py-2 mb-0 mt-2', text: DL.SKIPPED_NOTE }));
     } else if (res && !problems.length) {

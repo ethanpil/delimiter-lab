@@ -146,7 +146,7 @@
     'msg.workspaceBack': 'Your workspace is back, with "{name}".',
     'msg.stepsRestored': 'Your steps were restored. Open "{name}" again to continue.',
     'msg.batchNote': 'Each file is read with the current source options, goes through all {steps} and is written to a zip file. The open file stays as it is.',
-    'msg.batchNamed': 'The File Name step names each result.',
+    'msg.batchNamed': 'The File Name step does not name the zip file. It names each file inside it.',
     // Links (js/main.js)
     'link.introBoth': 'The link opens the workflow "{name}" and its data.',
     'link.introWorkflow': 'The link opens the workflow "{name}".',
@@ -375,6 +375,7 @@
     'config.openSource': 'Open a source file to see its columns and preview this step.',
     'config.toRun': 'To run this step:',
     'config.fileName': 'Name of the download:',
+    'config.fileNameBatch': '"Many files" is at batch. When you apply the steps to many files, this step does not name the zip file. It names each file inside it.',
     'config.fileNameEmpty': 'The placeholders give no name, so the download uses its normal name.',
     'config.failed': 'This step failed.',
     'config.waiting': 'Waiting for an earlier step.',
