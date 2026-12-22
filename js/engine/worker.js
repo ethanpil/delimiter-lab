@@ -608,6 +608,7 @@ function findRows(msg) {
 // Reads a file, runs every step and writes the result. The interactive source and cache stay as they are.
 // Gives { blob, rowCount, notes } or { error, step, notes } where step is the 1-based number of the step that failed.
 // The notes hold the reader notes and the notes of the steps that gave a warning.
+// msg.nameOnly asks for { fileName } alone: the steps after the File Name step do not run.
 function batchFile(msg) {
   // DL.readSource is the one way a file becomes a table. To call a reader here in place of it
   // left out the column with the name of the file, the note about skipped rows and the check on
@@ -620,6 +621,7 @@ function batchFile(msg) {
   var steps = msg.steps || [];
   var nameStep = DL.fileNameStep(steps, steps.length - 1);
   var fileName = '';
+  if (msg.nameOnly) steps = steps.slice(0, steps.indexOf(nameStep) + 1);
   var run = DL.runWorkflow(table, steps, function (step, t) {
     if (step === nameStep) fileName = nameFrom(step.params, t, read.info, msg);
   });
@@ -631,6 +633,7 @@ function batchFile(msg) {
     DL.numberStyle = state.numberStyle; // the open file owns the engine again
     return { error: bad.error || bad.notes[0], step: run.failedAt + 1, notes: notes };
   }
+  if (msg.nameOnly) { DL.numberStyle = state.numberStyle; return { fileName: fileName }; }
   if (batchStyle !== DL.numberStyle) DL.numberStyle = batchStyle; // a step must not change it
   var out = { blob: writeBlob(run.table, msg.output || {}), rowCount: run.table.length, notes: notes, fileName: fileName };
   DL.numberStyle = state.numberStyle; // the open file owns the engine again

@@ -510,6 +510,11 @@ async function blobText(b) { return Buffer.from(await b.arrayBuffer()).toString(
     const batch = (steps) => send(Object.assign({ type: 'batch', file: new FakeFile('Name,City\nBob,Paris\n', 'b.csv'), options: {}, steps, output: { format: 'csv' } }, naming)).result;
     assert.strictEqual(batch(nameSteps).fileName, 'People-Paris-1-2026-01-31');
     assert.strictEqual(batch(nameSteps.slice(1)).fileName, '');
+    // The name alone: no output, and a step after the File Name step does not run.
+    const only = (steps) => send(Object.assign({ type: 'batch', nameOnly: true, file: new FakeFile('Name,City\nBob,Paris\n', 'b.csv'), options: {}, steps }, naming)).result;
+    const broken = { id: 'n4', opId: 'remove', params: { columns: ['Gone'] } };
+    assert.deepStrictEqual(only(nameSteps.concat(broken)), { fileName: 'People-Paris-1-2026-01-31' });
+    assert.ok(only([broken].concat(nameSteps)).error);
   });
 
   await Promise.all(pending);

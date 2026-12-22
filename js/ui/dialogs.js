@@ -78,13 +78,20 @@
     var values = {};
     formats.forEach(function (f) { values[f.id] = Object.assign(DL.defaultFormatOptions(f), opts.lastOptions && opts.lastOptions[f.id] || {}); });
     var many = !!opts.files; // True when the workflow applies to many files. The name is then the name of the zip file.
-    // opts.nameLater: a promise of a base name, or of '' to use opts.baseName. The box and the button
-    // wait for it. opts.nameFromStep: a File Name step names the output after the run, so the box is
-    // empty, and an empty box then gives '' to onDownload.
-    var name = U.el('input', { type: 'text', class: 'form-control', disabled: !!opts.nameLater,
-      placeholder: opts.nameLater ? DL.t('dialog.namePending') : opts.nameFromStep ? DL.t('dialog.nameFromStep') : null });
-    var setName = function (base) { name.value = base + (many ? '.zip' : current.extension); };
-    if (!opts.nameLater && !opts.nameFromStep) setName(opts.baseName);
+    // opts.nameLater: a promise of the name that a File Name step gives, or of '' to use opts.baseName.
+    // Until it comes, the box is empty and the button waits. The user can write a name at any time, and
+    // that name stays.
+    var pending = !!opts.nameLater;
+    var suggested = ''; // with no extension
+    var name = U.el('input', { type: 'text', class: 'form-control', placeholder: pending ? DL.t('dialog.namePending') : null });
+    var suggest = function (base) {
+      suggested = base;
+      if (!name.value.trim()) name.value = base + (many ? '.zip' : current.extension);
+    };
+    if (!pending) suggest(opts.baseName);
+    var go; // the main button
+    var updateGo = function () { go.disabled = pending && !name.value.trim(); };
+    name.addEventListener('input', updateGo);
     var optionsBox = U.el('div');
     var fmt = U.select(formats.map(function (f) { return { value: f.id, label: f.label }; }), current.id, function (v) {
       var prev = current;
@@ -111,29 +118,30 @@
       U.el('div', {}, [U.el('label', { class: 'form-label mb-1', text: DL.t('dialog.fileName') }), name]),
       optionsBox
     ]);
+    go = U.el('button', { type: 'button', class: 'btn btn-primary', disabled: pending, onclick: function () {
+      var problems = [];
+      current.options.forEach(function (p) { problems = problems.concat(DL.paramTypes[p.type].validate(values[current.id][p.key], p, null)); });
+      if (problems.length) { U.toast(problems[0], 'warning'); return; }
+      m.close();
+      var fileName = U.safeFileName(name.value.trim() || suggested + (many ? '.zip' : current.extension));
+      if (!many && !hasKnownExtension(fileName)) fileName += current.extension;
+      if (many && !/\.zip$/i.test(fileName)) fileName += '.zip';
+      onDownload(Object.assign({ format: current.id }, values[current.id]), fileName, values);
+    } }, [U.el('i', { class: 'bi bi-download' }), ' ' + DL.t(many ? 'dialog.applyDownload' : 'dialog.download')]);
     var m = U.modal({
       title: many ? DL.t('dialog.batch', { files: DL.pluralize(opts.files.length, 'file') }) : DL.t('dialog.download'),
       enterSubmits: true,
       body: body,
       footer: [
         U.el('button', { type: 'button', class: 'btn btn-outline-secondary', 'data-bs-dismiss': 'modal', text: DL.t('common.cancel') }),
-        U.el('button', { type: 'button', class: 'btn btn-primary', disabled: !!opts.nameLater, onclick: function () {
-          var problems = [];
-          current.options.forEach(function (p) { problems = problems.concat(DL.paramTypes[p.type].validate(values[current.id][p.key], p, null)); });
-          if (problems.length) { U.toast(problems[0], 'warning'); return; }
-          m.close();
-          var fileName = opts.nameFromStep && !name.value.trim() ? '' : U.safeFileName(name.value);
-          if (fileName && !many && !hasKnownExtension(fileName)) fileName += current.extension;
-          if (many && !/\.zip$/i.test(fileName)) fileName += '.zip';
-          onDownload(Object.assign({ format: current.id }, values[current.id]), fileName, values);
-        } }, [U.el('i', { class: 'bi bi-download' }), ' ' + DL.t(many ? 'dialog.applyDownload' : 'dialog.download')])
+        go
       ]
     });
-    if (opts.nameLater) {
+    if (pending) {
       opts.nameLater.catch(function () { return ''; }).then(function (base) {
-        setName(base || opts.baseName);
-        name.disabled = false;
-        m.el.querySelector('.modal-footer .btn-primary').disabled = false;
+        pending = false;
+        suggest(base || opts.baseName);
+        updateGo();
       });
     }
   };

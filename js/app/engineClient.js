@@ -87,6 +87,8 @@
   EngineClient.prototype.batch = function (file, options, steps, output, naming) { return this.send({ type: 'batch', file: file, options: options, steps: steps, output: output, workflow: naming.workflow, now: naming.now }); };
   // The name that a File Name step gives. naming = { workflow: the name of the workflow, now: the time }.
   EngineClient.prototype.fileName = function (stepId, params, naming) { return this.send({ type: 'fileName', stepId: stepId, params: params, workflow: naming.workflow, now: naming.now }); };
+  // The name that the File Name step of a workflow gives for a file that is not open.
+  EngineClient.prototype.batchName = function (file, options, steps, naming) { return this.send({ type: 'batch', nameOnly: true, file: file, options: options, steps: steps, workflow: naming.workflow, now: naming.now }); };
   EngineClient.prototype.zip = function (entries) { return this.send({ type: 'zip', entries: entries }); };
   EngineClient.prototype.copy = function (stepId, what, index) { return this.send({ type: 'copy', stepId: stepId, what: what, index: index }); };
   EngineClient.prototype.exportStep = function (stepId, options) { return this.send({ type: 'export', stepId: stepId, options: options }); };

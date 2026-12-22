@@ -222,7 +222,6 @@
     'dialog.format': 'Format',
     'dialog.fileName': 'File name',
     'dialog.namePending': 'Making the name…',
-    'dialog.nameFromStep': 'Leave empty to use the File Name step',
     'dialog.batchFailed': '{failed} of {total} failed',
     'dialog.batchDone': 'All {files} done',
     'dialog.stepPrefix': 'Step {n}: ',

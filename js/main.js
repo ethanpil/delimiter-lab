@@ -740,6 +740,15 @@
     }, stop);
   }
 
+  // The name of a download when no File Name step gives one, for example
+  // "Clean Contacts-processed-2026-09-18__14-05-09". Without a workflow name, the name of the file
+  // takes its place. The dialog keeps at most 100 characters with the extension, so the first part
+  // keeps at most 60, and the time stays whole.
+  function defaultFileName(workflowName, file) {
+    var first = U.safeFileName((workflowName || '').trim() || (file ? U.baseName(file.name) : 'workflow'));
+    return Array.from(first).slice(0, 60).join('').trim() + '-processed-' + DL.formatDate(Date.now(), 'YYYY-MM-DD__HH-mm-ss');
+  }
+
   // Runs a saved workflow on files that the user gives, and downloads the result. The workflow on the
   // screen and the file that is open do not change.
   function quickRunWorkflow(wf, files) {
@@ -752,16 +761,17 @@
     var sourceOptions = DL.cleanSourceOptions(wf.sourceOptions || store.state.source.options);
     sourceOptions.sheet = ''; // the first sheet of each file
     var many = files.length > 1;
-    var wfName = U.safeFileName((wf.name || '').trim() || 'workflow');
-    var stamp = DL.formatDate(Date.now(), 'YYYY-MM-DD-HH-mm');
-    var baseName = (many ? wfName : U.baseName(files[0].name)) + '-processed-' + stamp;
     var named = !!DL.fileNameStep(steps, steps.length - 1);
     var note = DL.t('msg.quickRunNote', { name: wf.name, steps: DL.pluralize(steps.length, 'step') }) + (named && many ? ' ' + DL.t('msg.batchNamed') : '');
-    DL.dialogs.download({ files: many ? files : null, baseName: baseName, nameFromStep: named && !many, note: note, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, outName, allOptions) {
+    // The File Name step needs the data of the file, so the worker reads the file for the name first.
+    var nameLater = named && !many
+      ? engine.batchName(files[0], sourceOptions, steps, { workflow: wf.name, now: Date.now() }).then(function (msg) { return msg.result.fileName || ''; })
+      : null;
+    DL.dialogs.download({ files: many ? files : null, baseName: defaultFileName(wf.name, files[0]), nameLater: nameLater, note: note, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, outName, allOptions) {
       lastFormat = options.format;
       lastFormatOptions = allOptions;
       if (wf.id) DL.workflows.touch(wf.id);
-      runBatch(files, steps, options, outName, split.skipped, sourceOptions, wf.name, baseName);
+      runBatch(files, steps, options, outName, split.skipped, sourceOptions, wf.name);
     });
   }
 
@@ -1220,13 +1230,7 @@
       where = notFinalNote(shown.stepId);
       note = where ? where + ' ' + DL.t('preview.notFinalDownload') : null;
     }
-    // The name: the workflow name as a link name, the name of the source file and the time, for
-    // example clean-contacts-orders-2026-09-18-14-05. The dialog keeps at most 100 characters with the
-    // extension, so each of the two names keeps at most 36, and the time stays whole.
-    var cut = function (text) { return Array.from(text).slice(0, 36).join('').replace(/[\s.-]+$/, ''); };
-    var slug = cut(DL.workflowSlug(st.workflow.name || ''));
-    var file = cut(U.safeFileName(U.baseName(st.source.file.name)));
-    var baseName = (slug ? slug + '-' : '') + file + '-' + DL.formatDate(Date.now(), 'YYYY-MM-DD-HH-mm');
+    var baseName = defaultFileName(st.workflow.name, st.source.file);
     // A File Name step up to the downloaded step gives the name in place of that.
     var naming = shown.stepId === 'source' ? null : DL.fileNameStep(st.workflow.steps, store.stepIndex(shown.stepId));
     DL.dialogs.download({ baseName: baseName, nameLater: naming ? stepFileName(naming) : null, note: note, warn: !!where, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, fileName, allOptions) {
@@ -1282,10 +1286,9 @@
     if (!files.length) { U.toast(DL.t('msg.noDataFiles', { types: split.accepted.join(', ') }), 'warning'); return; }
     var st = store.state;
     var steps = JSON.parse(JSON.stringify(workerSteps())); // a copy: edits during the batch do not change it
-    var wfName = U.safeFileName((st.workflow.name || '').trim() || 'workflow');
     var workflowName = st.workflow.name;
     var note = DL.t('msg.batchNote', { steps: DL.pluralize(steps.length, 'step') }) + (DL.fileNameStep(steps, steps.length - 1) ? ' ' + DL.t('msg.batchNamed') : '');
-    DL.dialogs.download({ files: files, baseName: wfName, note: note, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, zipName, allOptions) {
+    DL.dialogs.download({ files: files, baseName: defaultFileName(workflowName, files[0]), note: note, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, zipName, allOptions) {
       lastFormat = options.format;
       lastFormatOptions = allOptions;
       var batchOptions = JSON.parse(JSON.stringify(store.state.source.options));
@@ -1294,10 +1297,9 @@
     });
   }
 
-  // outName is the name of the zip file, or the name of the output when there is one file. An empty
-  // outName leaves the name to the File Name step, and to fallback when that step gives no name.
-  // workflowName is for that step too.
-  function runBatch(files, steps, output, outName, items, sourceOptions, workflowName, fallback) {
+  // outName is the name of the zip file, or the name of the output when there is one file.
+  // workflowName is for the File Name step, which names each file in the zip.
+  function runBatch(files, steps, output, outName, items, sourceOptions, workflowName) {
     // The dialog that leads here stays open while a batch can start by another way, for example a
     // drop on the page. Without this check the new batch takes the token of the running one, and
     // that one ends with no file, no report and no word.
@@ -1314,7 +1316,7 @@
     // Two outputs with the same name (from a.csv and a.xlsx, or from a File Name step) get
     // different names in the zip. Windows and macOS see no difference between A.csv and a.csv.
     function outputName(file, stepName) {
-      var base = stepName || (single && fallback) || U.baseName(file.name);
+      var base = stepName || U.baseName(file.name);
       var name = base + format.extension;
       for (var n = 2; usedNames[name.toLowerCase()]; n++) name = base + ' (' + n + ')' + format.extension;
       usedNames[name.toLowerCase()] = true;
@@ -1347,7 +1349,6 @@
       var attention = items.some(function (it) { return it.error || (it.notes && it.notes.length); });
       if (single) {
         end();
-        outName = outName || done[0].name;
         U.downloadBlob(done[0].blob, outName);
         if (attention) DL.dialogs.batchReport(items);
         else U.toast(DL.t('msg.downloaded', { name: outName, rows: DL.pluralize(done[0].rowCount, 'row') }), 'success');
