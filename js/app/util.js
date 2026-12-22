@@ -190,17 +190,18 @@
 
   // Confirm dialog. Calls onYes for the main button, onAlt for the second button when opts.alt gives
   // its text, and onCancel when the dialog closes in another way. A callback runs after the dialog is
-  // gone, so it can open the next dialog.
+  // gone, so it can open the next dialog. opts.altMain makes the second button the main one: it takes
+  // the focus and the Enter key, for a dialog whose last button removes something.
   U.confirm = function (opts, onYes, onCancel, onAlt) {
     var m;
     var chosen = false;
     var buttons = [U.el('button', { type: 'button', class: 'btn btn-outline-secondary', 'data-bs-dismiss': 'modal', text: DL.t('common.cancel') })];
     if (opts.alt) {
-      buttons.push(U.el('button', { type: 'button', class: 'btn btn-outline-primary', text: opts.alt, onclick: function () { chosen = true; m.closeThen(function () { if (onAlt) onAlt(); }); } }));
+      buttons.push(U.el('button', { type: 'button', class: 'btn btn-' + (opts.altMain ? 'primary' : 'outline-primary'), text: opts.alt, autofocus: !!opts.altMain, onclick: function () { chosen = true; m.closeThen(function () { if (onAlt) onAlt(); }); } }));
     }
     // opts.inClick: onYes runs inside the click, before the dialog closes. A write to the clipboard
     // needs that in Safari. Such an answer must not open another dialog.
-    buttons.push(U.el('button', { type: 'button', class: 'btn btn-' + (opts.danger ? 'danger' : 'primary'), text: opts.yes || DL.t('common.ok'), autofocus: true, onclick: function () {
+    buttons.push(U.el('button', { type: 'button', class: 'btn btn-' + (opts.danger ? 'danger' : 'primary'), text: opts.yes || DL.t('common.ok'), autofocus: !opts.altMain, onclick: function () {
       chosen = true;
       if (opts.inClick) { if (onYes) onYes(); m.close(); return; }
       m.closeThen(function () { if (onYes) onYes(); });

@@ -27,10 +27,11 @@ Use it here: **https://ethanpil.github.io/delimiter-lab/**
 - Reads many files as one Data Source. "Many files" is at stack at the start, and you can add files at any time. The columns go by name, and a column that a file does not have is empty for the rows of that file.
 - Takes pasted data: the text of a CSV or TSV file, or cells that you copied from a spreadsheet. Click "Paste data" beside the files of the source. The data becomes a file of the source. The pencil button of that file opens the data again, so you can change it. The button opens files
   of at most 5 MB that hold UTF-8 text.
-- Lists the files of the source with the size, the rows and the columns of each. You can change their order, take one out, or remove all of them. The steps stay.
+- Lists the files of the source with the size, the rows and the columns of each. You can change their order, take one out, or remove all of them. "Clear Data" above the steps removes all of them too. The steps stay.
 - Keeps the workspace in the browser. After a reload, or after the power goes off, the steps are there again, and the file too when it is smaller than 100 MB.
 - Applies the steps to many files at once. Put "Many files" at batch, drop the files and choose the output format. The result is a zip file.
 - Undo and redo of every change to the steps.
+- Asks one question when you switch workflows with data open: continue with the data, or clear it. With no data, the workflow opens at once.
 - Shows a light or a dark theme. The theme follows the system setting until you change it.
 - A timing panel shows the time of each step and the memory that the results hold.
 - You can translate the user interface (see "Add a language").
@@ -67,8 +68,8 @@ if (row["Email"] === "") return false;                      // remove the rows w
 
 The step changes only the columns that are there. A name that no column has gives a note. To add a
 column, use Custom JavaScript Column. A row that gives an error stays as it was, and a note says so.
-The code runs on your data in the browser, so the page asks before it opens a workflow with such a
-step.
+The code runs on your data in the browser, so the page asks before it opens a workflow file or a link
+with such a step. A workflow that you open from the workflow list does not ask.
 
 ## Run
 

@@ -163,10 +163,12 @@
       message: DL.t('source.removeAllMessage', { n: DL.pluralize(n, 'file') }),
       yes: DL.t('source.removeAllYes'),
       danger: true
-    }, function () {
-      store.setSourceFiles([]);
-      afterSourceFilesChanged();
-    });
+    }, emptySource);
+  }
+
+  function emptySource() {
+    store.setSourceFiles([]);
+    afterSourceFilesChanged();
   }
 
   // Asks for pasted data and makes a file of it. When the source holds delimited files, the file goes
@@ -777,11 +779,12 @@
     return level === 'partial' || level === 'none';
   }
 
-  // Opens a saved workflow. then() runs when its steps are on the screen. onCancel() runs when the
+  // Opens a workflow. With data in the source, one question comes first: keep the data for the new
+  // workflow, or clear it. then() runs when the steps are on the screen. onCancel() runs when the
   // user stops and the workflow does not open.
   function applyWorkflow(wf, then, onCancel) {
     // Write a waiting autosave first: it decides whether the steps count as saved. autosaveNow() opens
-    // no dialog, so it cannot put the save dialog under the dialogs below.
+    // no dialog, so it cannot put the save dialog under the question below.
     autosaveSoon.cancel();
     autosaveNow();
     var go = function () {
@@ -800,38 +803,42 @@
       }
       if (columnsMissing(wf, store.sourceColumns())) U.toast(DL.t('msg.columnsMissing'), 'warning');
     };
-    var saveThenGo = function () {
-      saveWorkflow(function (rec) {
-        if (!rec) { U.toast(DL.t('msg.notOpened', { name: wf.name }), 'info'); if (onCancel) onCancel(); return; }
-        // The save went into the record we are about to open: read it again, or the steps
-        // that the save wrote go away.
-        if (rec.id === wf.id) wf = DL.workflows.get(wf.id) || wf;
-        go();
-      });
-    };
-    var ask = function () {
+    // The steps on the screen go away without a question, because undo brings them back. When they
+    // are in no saved record, a message says so.
+    var replace = function () {
       var cur = store.state.workflow;
-      if (!cur.steps.length) { go(); return; }
-      // The steps on screen are not in a saved record, or they changed after the last save.
-      if (!cur.id || store.state.dirty) {
-        U.confirm({
-          title: DL.t('msg.unsavedTitle'),
-          message: DL.t('msg.unsavedMessage', { name: wf.name }),
-          yes: DL.t('msg.saveAndUse'),
-          alt: DL.t('msg.useWithoutSaving')
-        }, saveThenGo, onCancel, go);
-        return;
-      }
-      U.confirm({ title: DL.t('msg.replaceTitle'), message: DL.t('msg.replaceMessage'), yes: DL.t('msg.replace') }, go, onCancel);
+      var unsaved = cur.steps.length > 0 && (!cur.id || store.state.dirty);
+      go();
+      if (unsaved) U.toast(DL.t('msg.unsavedReplaced'), 'info');
     };
-    // A workflow with code gets its own warning first. The question about saving must not hide it.
-    // A step that is turned off does not run, so it does not need the question. The dl command
-    // asks the same way.
-    if ((wf.steps || []).some(function (s) { return DL.stepRunsCode(s); })) {
-      U.confirm({ title: DL.t('msg.applyTitle'), message: DL.t('msg.codeWarning'), yes: DL.t('common.use'), danger: true }, ask, onCancel);
-      return;
-    }
-    ask();
+    if (!store.state.source.files.length) { replace(); return; }
+    U.confirm({
+      title: DL.t('msg.switchTitle'),
+      message: DL.t('msg.switchMessage'),
+      alt: DL.t('msg.switchKeep'),
+      altMain: true,
+      yes: DL.t('source.clearData'),
+      danger: true
+    }, function () {
+      // A file dropped on the page can start a batch while the question is on the screen.
+      if (batchRunning) { U.toast(DL.t('msg.batchRunning'), 'info'); if (onCancel) onCancel(); return; }
+      emptySource();
+      // The next file is for this workflow, so the settings of the old file do not stay.
+      store.setSourceOptions(workflowSourceOptions(wf));
+      replace();
+    }, onCancel, replace);
+  }
+
+  // Asks before the page takes a workflow with code from outside: a workflow file or a link. A
+  // workflow of the list went through this question when it came in, so to open it asks nothing. A
+  // step that is turned off does not run, so it does not need the question. The dl command asks
+  // the same way.
+  function askAboutCode(wf, onYes, onCancel) {
+    if (!(wf.steps || []).some(function (s) { return DL.stepRunsCode(s); })) { onYes(); return; }
+    // A waiting autosave can open the save dialog, and two dialogs do not go together.
+    autosaveSoon.cancel();
+    autosaveNow();
+    U.confirm({ title: DL.t('msg.applyTitle'), message: DL.t('msg.codeWarning'), yes: DL.t('common.use'), danger: true }, onYes, onCancel);
   }
 
   function importWorkflowFile(file) {
@@ -841,9 +848,11 @@
         var wf = DL.workflows.fromJSON(reader.result);
         var same = DL.workflows.list().filter(function (r) { return r.name === wf.name; })[0];
         if (same) wf.id = same.id; // the same name replaces the saved record instead of a second copy
-        applyWorkflow(wf, function () {
-          var rec = DL.workflows.save(wf);
-          if (rec) { store.setWorkflowMeta({ id: rec.id, name: rec.name }, true); U.toast(DL.t('msg.workflowImported', { name: wf.name }), 'success'); }
+        askAboutCode(wf, function () {
+          applyWorkflow(wf, function () {
+            var rec = DL.workflows.save(wf);
+            if (rec) { store.setWorkflowMeta({ id: rec.id, name: rec.name }, true); U.toast(DL.t('msg.workflowImported', { name: wf.name }), 'success'); }
+          });
         });
       } catch (e) {
         // A backup is a JSON file too, and a drop on the page brings it here.
@@ -861,7 +870,7 @@
   // The screen then belongs to the copy, and the first record keeps its saved steps.
   function copyWorkflow(wf, name) {
     if (wf.id !== store.state.workflow.id) {
-      // The questions of applyWorkflow come first, as they do for a workflow file. A copy that the
+      // The question of applyWorkflow comes first, as it does for a workflow file. A copy that the
       // user stops there must not stay behind in the list.
       applyWorkflow({ name: name, steps: wf.steps, columns: wf.columns, sourceOptions: wf.sourceOptions }, function () {
         var rec = DL.workflows.copy(wf.id, name);
@@ -1102,7 +1111,8 @@
         var wf = DL.workflows.findBySlug(name);
         if (wf) {
           // When the user stops at the warning about code, the data opens without the workflow.
-          applyWorkflow(wf, function () { openLinkData(wf, data); }, function () { openLinkData(null, data); });
+          var without = function () { openLinkData(null, data); };
+          askAboutCode(wf, function () { applyWorkflow(wf, function () { openLinkData(wf, data); }, without); }, without);
           return;
         }
         // A new workflow takes the name as the link gives it. The name box holds 80 characters.
@@ -1350,6 +1360,8 @@
     $('btnRedo').disabled = !store.canRedo();
   }
 
+  function updateClearButton() { $('btnClearData').disabled = !store.state.source.files.length; }
+
   store.subscribe(function (what, st) {
     if (restoring) return; // the page loads again soon, and a write now would undo the restore
     switch (what) {
@@ -1389,6 +1401,7 @@
         chain.render(false);
         renderConfig();
         refreshPreview();
+        updateClearButton();
         store.saveSession(); // the name of the file belongs to the session, as the steps do
         if (linkLoad) linkLoadEnded(st);
         break;
@@ -1412,6 +1425,7 @@
 
   /* ---------- Header buttons ---------- */
   $('btnAddStep').addEventListener('click', addStep);
+  $('btnClearData').addEventListener('click', clearSourceFiles);
   $('btnUndo').addEventListener('click', function () { store.undo(); });
   $('btnRedo').addEventListener('click', function () { store.redo(); });
   $('btnNew').addEventListener('click', function () { newWorkflow(); }); // the click event is not opts
