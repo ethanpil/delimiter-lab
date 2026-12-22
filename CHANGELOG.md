@@ -4,6 +4,7 @@ The numbers below 1.0 are the history of the development before 1.0.
 
 ## 1.1 (in development)
 
+- Add: the step File Name sets the name that Download suggests, from text and placeholders: the file, the workflow, the date, the time, the counts, the sheet and values of the data (fa90f22).
 - Change: a workflow opens with no question when no data is open. With data, one question asks to continue with the data or to clear it. The questions about the steps are gone, and undo brings the steps back (d8656c4).
 - Add: "Clear Data" above the steps takes every file out of the source. The steps stay (d8656c4).
 - Add: Download in the header takes the final result of the workflow, whatever step the preview shows (ef05e9a).
