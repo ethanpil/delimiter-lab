@@ -48,6 +48,35 @@ Use it here: **https://ethanpil.github.io/delimiter-lab/**
 | Columns | Rename Columns, Reorder Columns, Remove Columns, Add Column, Duplicate Column, Fill Empty Values, Calculate, Format Numbers |
 | Quality | Verify Values |
 | Advanced | Custom JavaScript Column, JavaScript Row Edit |
+| Other | File Name |
+
+### File Name
+
+This step sets the name that Download suggests. You can still change the name in the dialog. The data
+goes through the step as it is. Write text, and put placeholders in it:
+
+| Placeholder | Gives |
+| --- | --- |
+| `{file}` | The name of the source file, without its extension. For a stack, the first file. |
+| `{workflow}` | The name of the workflow |
+| `{date}`, `{time}` | The time of the download, as 2026-01-31 and 09-05. Each takes a format: `{date:YYYY-MM}`. |
+| `{rows}`, `{columns}` | The number of rows and of columns |
+| `{files}` | The number of files in the source |
+| `{sheet}` | The name of the sheet, for an Excel file |
+| `{row:1:Customer}` | The value of the column Customer in row 1 |
+| `{last:Customer}` | The value in the last row |
+| `{min:Order Date}`, `{max:Order Date}` | The smallest and the largest value of a column |
+
+For example, `{workflow} {min:Order Date} to {max:Order Date}` gives
+"Clean Orders 2026-01-01 to 2026-01-31". The step shows the name below its settings.
+
+- The counts and the values come from the data at the step. Put the step last to use the final data, or
+  before a step that removes a column to use a value of that column.
+- With more than one File Name step, the last one before the downloaded data counts.
+- A character that a file name cannot hold, such as `/`, becomes `-`. A placeholder with no value
+  leaves out the separator after it.
+- When the workflow runs on many files, the step names each file in the zip.
+- The `dl` command does not use the name. It writes to the file that `-o` names.
 
 ### JavaScript Row Edit
 

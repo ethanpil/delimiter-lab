@@ -35,9 +35,10 @@ DL.runStep = function (step, upstream) {
  *
  * Gives { table, results, failedAt }. table is null when a step gave nothing, and failedAt is the
  * place of that step, or -1 when every step ran. Each result names its step and carries the notes,
- * the size and the time of that step.
+ * the size and the time of that step. onStep(step, table) runs after each step with the table that
+ * came out, for a caller that needs more than the last table.
  */
-DL.runWorkflow = function (table, steps) {
+DL.runWorkflow = function (table, steps, onStep?) {
   var results = [];
   var current = table;
   steps = steps || [];
@@ -55,6 +56,7 @@ DL.runWorkflow = function (table, steps) {
     });
     if (!r.table) return { table: null, results: results, failedAt: i };
     current = r.table;
+    if (onStep) onStep(steps[i], current);
   }
   return { table: current, results: results, failedAt: -1 };
 };

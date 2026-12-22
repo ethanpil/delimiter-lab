@@ -78,12 +78,18 @@
     var values = {};
     formats.forEach(function (f) { values[f.id] = Object.assign(DL.defaultFormatOptions(f), opts.lastOptions && opts.lastOptions[f.id] || {}); });
     var many = !!opts.files; // True when the workflow applies to many files. The name is then the name of the zip file.
-    var name = U.el('input', { type: 'text', class: 'form-control', value: opts.baseName + (many ? '.zip' : current.extension) });
+    // opts.nameLater: a promise of a base name, or of '' to use opts.baseName. The box and the button
+    // wait for it. opts.nameFromStep: a File Name step names the output after the run, so the box is
+    // empty, and an empty box then gives '' to onDownload.
+    var name = U.el('input', { type: 'text', class: 'form-control', disabled: !!opts.nameLater,
+      placeholder: opts.nameLater ? DL.t('dialog.namePending') : opts.nameFromStep ? DL.t('dialog.nameFromStep') : null });
+    var setName = function (base) { name.value = base + (many ? '.zip' : current.extension); };
+    if (!opts.nameLater && !opts.nameFromStep) setName(opts.baseName);
     var optionsBox = U.el('div');
     var fmt = U.select(formats.map(function (f) { return { value: f.id, label: f.label }; }), current.id, function (v) {
       var prev = current;
       current = DL.outputFormatById(v);
-      if (!many) name.value = name.value.replace(new RegExp(DL.escapeRegExp(prev.extension) + '$', 'i'), '') + current.extension;
+      if (!many && name.value) name.value = name.value.replace(new RegExp(DL.escapeRegExp(prev.extension) + '$', 'i'), '') + current.extension;
       renderOptions();
     }, { class: 'form-select' });
     function renderOptions() {
@@ -111,18 +117,25 @@
       body: body,
       footer: [
         U.el('button', { type: 'button', class: 'btn btn-outline-secondary', 'data-bs-dismiss': 'modal', text: DL.t('common.cancel') }),
-        U.el('button', { type: 'button', class: 'btn btn-primary', onclick: function () {
+        U.el('button', { type: 'button', class: 'btn btn-primary', disabled: !!opts.nameLater, onclick: function () {
           var problems = [];
           current.options.forEach(function (p) { problems = problems.concat(DL.paramTypes[p.type].validate(values[current.id][p.key], p, null)); });
           if (problems.length) { U.toast(problems[0], 'warning'); return; }
           m.close();
-          var fileName = U.safeFileName(name.value);
-          if (!many && !hasKnownExtension(fileName)) fileName += current.extension;
+          var fileName = opts.nameFromStep && !name.value.trim() ? '' : U.safeFileName(name.value);
+          if (fileName && !many && !hasKnownExtension(fileName)) fileName += current.extension;
           if (many && !/\.zip$/i.test(fileName)) fileName += '.zip';
           onDownload(Object.assign({ format: current.id }, values[current.id]), fileName, values);
         } }, [U.el('i', { class: 'bi bi-download' }), ' ' + DL.t(many ? 'dialog.applyDownload' : 'dialog.download')])
       ]
     });
+    if (opts.nameLater) {
+      opts.nameLater.catch(function () { return ''; }).then(function (base) {
+        setName(base || opts.baseName);
+        name.disabled = false;
+        m.el.querySelector('.modal-footer .btn-primary').disabled = false;
+      });
+    }
   };
 
   // Shows what happened to each file of a batch: the result, the error and the notes.

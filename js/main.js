@@ -34,6 +34,7 @@
     },
     remove: function (id) { store.removeStep(id); }
   });
+  configView.fileName = stepFileName;
   var grid = new DL.GridView($('grid'), engine);
   var gridBefore = null;
   var lastFormat = 'csv';
@@ -754,12 +755,13 @@
     var wfName = U.safeFileName((wf.name || '').trim() || 'workflow');
     var stamp = DL.formatDate(Date.now(), 'YYYY-MM-DD-HH-mm');
     var baseName = (many ? wfName : U.baseName(files[0].name)) + '-processed-' + stamp;
-    var note = DL.t('msg.quickRunNote', { name: wf.name, steps: DL.pluralize(steps.length, 'step') });
-    DL.dialogs.download({ files: many ? files : null, baseName: baseName, note: note, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, outName, allOptions) {
+    var named = !!DL.fileNameStep(steps, steps.length - 1);
+    var note = DL.t('msg.quickRunNote', { name: wf.name, steps: DL.pluralize(steps.length, 'step') }) + (named && many ? ' ' + DL.t('msg.batchNamed') : '');
+    DL.dialogs.download({ files: many ? files : null, baseName: baseName, nameFromStep: named && !many, note: note, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, outName, allOptions) {
       lastFormat = options.format;
       lastFormatOptions = allOptions;
       if (wf.id) DL.workflows.touch(wf.id);
-      runBatch(files, steps, options, outName, split.skipped, sourceOptions);
+      runBatch(files, steps, options, outName, split.skipped, sourceOptions, wf.name, baseName);
     });
   }
 
@@ -1187,6 +1189,13 @@
     return { stepId: last, blockedAt: blockedAt };
   }
 
+  // The name that a File Name step gives now, as a promise. It is '' when the step cannot give one.
+  function stepFileName(step) {
+    if (store.validateStep(step.id).length) return Promise.resolve('');
+    return engine.fileName(step.id, step.params, { workflow: store.state.workflow.name, now: Date.now() })
+      .then(function (msg) { return msg.name; });
+  }
+
   // Downloads the data that the preview shows (the button of the preview and Ctrl+D), or with final
   // the final result of the workflow, whatever step the preview shows (the button of the header).
   function download(final) {
@@ -1218,7 +1227,9 @@
     var slug = cut(DL.workflowSlug(st.workflow.name || ''));
     var file = cut(U.safeFileName(U.baseName(st.source.file.name)));
     var baseName = (slug ? slug + '-' : '') + file + '-' + DL.formatDate(Date.now(), 'YYYY-MM-DD-HH-mm');
-    DL.dialogs.download({ baseName: baseName, note: note, warn: !!where, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, fileName, allOptions) {
+    // A File Name step up to the downloaded step gives the name in place of that.
+    var naming = shown.stepId === 'source' ? null : DL.fileNameStep(st.workflow.steps, store.stepIndex(shown.stepId));
+    DL.dialogs.download({ baseName: baseName, nameLater: naming ? stepFileName(naming) : null, note: note, warn: !!where, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, fileName, allOptions) {
       lastFormat = options.format;
       lastFormatOptions = allOptions;
       if (exporting) { U.toast(DL.t('msg.downloadRunning'), 'info'); return; }
@@ -1272,35 +1283,41 @@
     var st = store.state;
     var steps = JSON.parse(JSON.stringify(workerSteps())); // a copy: edits during the batch do not change it
     var wfName = U.safeFileName((st.workflow.name || '').trim() || 'workflow');
-    var note = DL.t('msg.batchNote', { steps: DL.pluralize(steps.length, 'step') });
+    var workflowName = st.workflow.name;
+    var note = DL.t('msg.batchNote', { steps: DL.pluralize(steps.length, 'step') }) + (DL.fileNameStep(steps, steps.length - 1) ? ' ' + DL.t('msg.batchNamed') : '');
     DL.dialogs.download({ files: files, baseName: wfName, note: note, lastFormat: lastFormat, lastOptions: lastFormatOptions }, function (options, zipName, allOptions) {
       lastFormat = options.format;
       lastFormatOptions = allOptions;
       var batchOptions = JSON.parse(JSON.stringify(store.state.source.options));
       if (!store.state.source.file) batchOptions.sheet = ''; // the sheet of a file that is not open says nothing
-      runBatch(files, steps, options, zipName, split.skipped, batchOptions);
+      runBatch(files, steps, options, zipName, split.skipped, batchOptions, workflowName);
     });
   }
 
-  // outName is the name of the zip file, or the name of the output when there is one file.
-  function runBatch(files, steps, output, outName, items, sourceOptions) {
+  // outName is the name of the zip file, or the name of the output when there is one file. An empty
+  // outName leaves the name to the File Name step, and to fallback when that step gives no name.
+  // workflowName is for that step too.
+  function runBatch(files, steps, output, outName, items, sourceOptions, workflowName, fallback) {
     // The dialog that leads here stays open while a batch can start by another way, for example a
     // drop on the page. Without this check the new batch takes the token of the running one, and
     // that one ends with no file, no report and no word.
     if (batchRunning) { U.toast(DL.t('msg.batchRunning'), 'info'); return; }
     var format = DL.outputFormatById(output.format);
-    var single = files.length === 1;
+    // A drop of many files can leave one that is a data file. Its dialog still offers a zip.
+    var single = files.length === 1 && !/\.zip$/i.test(outName);
     var usedNames = {};
+    var naming = { workflow: workflowName, now: Date.now() }; // one time for every file of the batch
     var token = ++batchToken;
     var i = 0;
     batchRunning = true;
     batchCancelled = false;
-    // Two inputs with the same base name (a.csv, a.xlsx) get different names in the zip.
-    function outputName(file) {
-      var base = U.baseName(file.name);
+    // Two outputs with the same name (from a.csv and a.xlsx, or from a File Name step) get
+    // different names in the zip. Windows and macOS see no difference between A.csv and a.csv.
+    function outputName(file, stepName) {
+      var base = stepName || (single && fallback) || U.baseName(file.name);
       var name = base + format.extension;
-      for (var n = 2; usedNames[name]; n++) name = base + ' (' + n + ')' + format.extension;
-      usedNames[name] = true;
+      for (var n = 2; usedNames[name.toLowerCase()]; n++) name = base + ' (' + n + ')' + format.extension;
+      usedNames[name.toLowerCase()] = true;
       return name;
     }
     function end() { batchRunning = false; batchLabel = ''; cancelable = false; disarmStop(); hideProgress(); }
@@ -1313,10 +1330,10 @@
       cancelable = !batchCancelled;
       showProgress('', Math.round(100 * (i - 1) / files.length));
       armStop();
-      engine.batch(file, sourceOptions, steps, output).then(function (msg) {
+      engine.batch(file, sourceOptions, steps, output, naming).then(function (msg) {
         var r = msg.result;
         if (r.error) items.push({ name: file.name, error: r.error, step: r.step, notes: r.notes });
-        else items.push({ name: outputName(file), blob: r.blob, rowCount: r.rowCount, notes: r.notes });
+        else items.push({ name: outputName(file, r.fileName), blob: r.blob, rowCount: r.rowCount, notes: r.notes });
         next();
       }).catch(function (err) {
         if (token !== batchToken) return;
@@ -1330,6 +1347,7 @@
       var attention = items.some(function (it) { return it.error || (it.notes && it.notes.length); });
       if (single) {
         end();
+        outName = outName || done[0].name;
         U.downloadBlob(done[0].blob, outName);
         if (attention) DL.dialogs.batchReport(items);
         else U.toast(DL.t('msg.downloaded', { name: outName, rows: DL.pluralize(done[0].rowCount, 'row') }), 'success');
@@ -1416,6 +1434,8 @@
       case 'workflow':
         // Not while the user types in the box: the box holds a name that the store does not have yet.
         if (document.activeElement !== $('workflowName')) $('workflowName').value = st.workflow.name || '';
+        // The name of the workflow can be in the name that a File Name step shows.
+        if ((store.getStep(st.selectedId) || {}).opId === 'fileName') configView.update();
         updateSaveState();
         store.saveSession();
         if (autosaveOn) autosaveSoon();

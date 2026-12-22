@@ -15,6 +15,7 @@ import './ops/columns.js';
 import './ops/dates.js';
 import './ops/reshape.js';
 import './ops/verify.js';
+import './ops/filename.js';
 
 export { DL };
 export default DL;

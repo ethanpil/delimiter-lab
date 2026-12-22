@@ -90,6 +90,7 @@ function handle(msg) {
         break;
       case 'slice': reply({ type: 'slice', stepId: msg.stepId, data: getSlice(msg) }); break;
       case 'export': exportStep(msg, reply); break;
+      case 'fileName': reply({ type: 'fileName', name: fileNameFor(msg) }); break;
       case 'batch': reply({ type: 'batch', result: batchFile(msg) }); break;
       case 'zip': reply({ type: 'zip', blob: zipBlob(msg.entries) }); break;
       case 'columnInfo': reply({ type: 'columnInfo', stepId: msg.stepId, info: columnInfo(msg) }); break;
@@ -615,7 +616,13 @@ function batchFile(msg) {
   var table = read.table;
   var notes = read.info.notes.slice();
   var batchStyle = DL.numberStyle; // the style of THIS file, for the steps below
-  var run = DL.runWorkflow(table, msg.steps || []);
+  // The File Name step that names the output reads the data at its own place in the chain.
+  var steps = msg.steps || [];
+  var nameStep = DL.fileNameStep(steps, steps.length - 1);
+  var fileName = '';
+  var run = DL.runWorkflow(table, steps, function (step, t) {
+    if (step === nameStep) fileName = nameFrom(step.params, t, read.info, msg);
+  });
   run.results.forEach(function (r, i) {
     if (r.status === 'warning') r.notes.forEach(function (n) { notes.push('Step ' + (i + 1) + ': ' + DL.noteText(n)); });
   });
@@ -625,7 +632,7 @@ function batchFile(msg) {
     return { error: bad.error || bad.notes[0], step: run.failedAt + 1, notes: notes };
   }
   if (batchStyle !== DL.numberStyle) DL.numberStyle = batchStyle; // a step must not change it
-  var out = { blob: writeBlob(run.table, msg.output || {}), rowCount: run.table.length, notes: notes };
+  var out = { blob: writeBlob(run.table, msg.output || {}), rowCount: run.table.length, notes: notes, fileName: fileName };
   DL.numberStyle = state.numberStyle; // the open file owns the engine again
   return out;
 }
@@ -637,6 +644,18 @@ function copyText(msg) {
   var table = tableFor(msg.stepId);
   if (!table) return { text: '', rows: 0, columns: 0, cells: 0 };
   return DL.clipboardText(table, msg.what, msg.index);
+}
+
+// The name that a File Name step gives. msg.params are its settings as the page has them now.
+// Gives '' when the data of the step is not there or nothing comes out.
+function fileNameFor(msg) {
+  var table = tableFor(msg.stepId);
+  return table ? nameFrom(msg.params, table, state.sourceInfo, msg) : '';
+}
+
+function nameFrom(params, table, info, msg) {
+  return DL.makeFileName(DL.cleanParams('fileName', params), table,
+    { fileName: info.fileName, files: info.files.length, sheet: info.sheet, workflow: msg.workflow, now: msg.now });
 }
 
 function exportStep(msg, reply) {

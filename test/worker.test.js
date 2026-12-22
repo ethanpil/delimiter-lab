@@ -492,6 +492,26 @@ async function blobText(b) { return Buffer.from(await b.arrayBuffer()).toString(
     assert.strictEqual(send({ type: 'copy', stepId: 'no-such-step', what: 'table' }).result.cells, 0);
   });
 
+  const nameSteps = [
+    { id: 'n1', opId: 'fileName', params: { name: '{workflow}-{row:1:City}-{rows}-{date}' } },
+    { id: 'n2', opId: 'remove', params: { columns: ['City'] } },
+    { id: 'n3', opId: 'fileName', params: { name: 'off' }, skip: true }
+  ];
+  const naming = { workflow: 'People', now: new Date(2026, 0, 31).getTime() };
+  await test('the worker makes the name of a File Name step from the data at that step', async () => {
+    send({ type: 'load', file: new FakeFile('Name,City\nAda,London\nAlan,Wilmslow\n', 'people.csv'), options: {} });
+    await run(nameSteps);
+    const ask = (stepId, params) => send(Object.assign({ type: 'fileName', stepId, params }, naming)).name;
+    assert.strictEqual(ask('n1', nameSteps[0].params), 'People-London-2-2026-01-31');
+    assert.strictEqual(ask('n1', { name: '{file}' }), 'people', 'the settings of the page count');
+    assert.strictEqual(ask('gone', { name: '{file}' }), '');
+  });
+  test('a batch gives the name of the File Name step for each file', () => {
+    const batch = (steps) => send(Object.assign({ type: 'batch', file: new FakeFile('Name,City\nBob,Paris\n', 'b.csv'), options: {}, steps, output: { format: 'csv' } }, naming)).result;
+    assert.strictEqual(batch(nameSteps).fileName, 'People-Paris-1-2026-01-31');
+    assert.strictEqual(batch(nameSteps.slice(1)).fileName, '');
+  });
+
   await Promise.all(pending);
   console.log(passed + ' passed, ' + failed + ' failed');
   process.exitCode = failed ? 1 : 0;

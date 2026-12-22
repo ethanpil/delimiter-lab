@@ -178,6 +178,11 @@ body {
   align-items: start;
 }
 .field-wide { grid-column: 1 / -1; }
+/* The buttons below the text of a file name. */
+.token-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.token-row > .btn { padding: 1px 8px; font-size: .8rem; }
+.token-row > .form-select { width: auto; max-width: 240px; }
+.token-row > .token-number { width: 80px; }
 .field-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 /* A row of a list of pairs stays on one line, and its headings line up with its boxes. */
 .rows-editor .pair-row { flex-wrap: nowrap; }

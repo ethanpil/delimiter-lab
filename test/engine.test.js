@@ -863,6 +863,63 @@ test('Duplicate Column puts a copy of a column right after it, with the name tha
   // A column that the table does not have stops the step with a clear message.
   assert.throws(() => run('duplicateColumn', { column: 'Missing', name: 'x' }, t), /Column "Missing" was not found/);
 });
+const nameInfo = { fileName: 'orders.csv', files: 1, sheet: null, workflow: 'Clean Orders', now: new Date(2026, 0, 31, 9, 5, 7).getTime() };
+const nameOf = (name, t, more) => DL.makeFileName(Object.assign(DL.defaultParams('fileName'), { name }, more), t, nameInfo);
+test('File Name makes a name from its placeholders', () => {
+  const t = T(['Who', 'Day', 'Total', 'a}b:c'], [['Ada', '31/01/2026', '9', 'x'], ['Alan', '02/03/2025', '10', 'y'], ['Bob', '05/02/2026', '', 'z']]);
+  assert.strictEqual(nameOf('{file}-{date}', t), 'orders-2026-01-31');
+  assert.strictEqual(nameOf('{workflow} {time} {rows}x{columns} n{files}', t), 'Clean Orders 09-05 3x4 n1');
+  assert.strictEqual(nameOf('{date:YYYYMM}_{time:HH:mm:ss}', t), '202601_09-05-07');
+  assert.strictEqual(nameOf('{row:2:Who}+{last:Who}', t), 'Alan+Bob');
+  // Numbers go by value, an empty value does not count, and a date can have the day first.
+  assert.strictEqual(nameOf('{min:Total} to {max:Total}', t), '9 to 10');
+  assert.strictEqual(nameOf('{min:Day} to {max:Day}', t, { dayFirst: true }), '02-03-2025 to 05-02-2026');
+  assert.strictEqual(nameOf('{min:Who}', t), 'Ada');
+  // A name of a column can hold the signs of a placeholder.
+  assert.strictEqual(DL.fileNameToken('row', 'a}b:c', 2), '{row:2:a}}b:c}');
+  assert.strictEqual(nameOf(DL.fileNameToken('row', 'a}b:c', 2) + DL.fileNameToken('last', 'a}b:c'), t), 'yz');
+  const odd = 'Order\nDate \\n';
+  assert.ok(!/\n/.test(DL.fileNameToken('last', odd)));
+  assert.strictEqual(nameOf(DL.fileNameToken('last', odd), T([odd], [['k']])), 'k');
+  // An empty placeholder takes its separator with it, and an extension at the end goes out.
+  assert.strictEqual(nameOf('{file}-{sheet}-{date}', t), 'orders-2026-01-31');
+  assert.strictEqual(nameOf('{sheet}-{file}-{row:9:Who}', t), 'orders');
+  assert.strictEqual(nameOf('Report v1.2.CSV', t), 'Report v1.2');
+  assert.strictEqual(nameOf('{sheet}', t), '');
+  // A value of the data never makes a path, and a long one is cut.
+  assert.strictEqual(nameOf('{row:1:P}', T(['P'], [['../../etc\\pass\nwd']])), '..-..-etc-pass wd');
+  assert.strictEqual(nameOf('{row:1:P}', T(['P'], [['x'.repeat(500)]])).length, 85);
+  assert.strictEqual(nameOf('{row:1:Who}{last:Who}{rows}', T(['Who'], [])), '0');
+});
+test('File Name passes the data on and checks its text', () => {
+  const t = T(['A', 'B'], [['1', 'x'], ['2', 'y'], ['3', 'x']]);
+  const kept = run('filter', { conditions: [{ column: 'B', op: 'equals', value: 'x' }] }, t).table;
+  const r = run('fileName', { name: '{last:A}' }, kept);
+  assert.deepStrictEqual(rowsOf(r.table), [['1', 'x'], ['3', 'x']]);
+  assert.ok(!r.table.rowMap, 'the rows are the rows of the input');
+  assert.strictEqual(nameOf('{last:A}', kept), '3');
+  const far = run('fileName', { name: '{row:5:A}' }, kept);
+  assert.strictEqual(far.status, 'warning');
+  assert.ok(/2 rows/.test(far.notes[0]));
+  const bad = (name, cols) => DL.validateParams('fileName', { name }, cols === undefined ? ['A', 'B'] : cols);
+  assert.deepStrictEqual(bad('{file} {row:1:A}.csv'), []);
+  assert.ok(/Fill in/.test(bad('  ')[0]));
+  assert.ok(/no placeholder \{nope\}/.test(bad('{nope}')[0]));
+  assert.ok(/not part of a placeholder/.test(bad('{file')[0]));
+  assert.ok(/row number/.test(bad('{row:A}')[0]) && /row number/.test(bad('{row:0:A}')[0]));
+  assert.ok(/needs a column/.test(bad('{min}')[0]));
+  assert.ok(/takes nothing/.test(bad('{rows:2}')[0]));
+  assert.ok(/"C" is not in the input/.test(bad('{min:C}')[0]));
+  assert.deepStrictEqual(bad('{min:C}', null), []);
+  assert.deepStrictEqual(DL.columnsUsedByStep('fileName', { name: '{min:A} {max:B} {last:A}' }), ['A', 'B']);
+});
+test('the last File Name step that is on gives the name', () => {
+  const s = [{ opId: 'fileName', n: 1 }, { opId: 'case' }, { opId: 'fileName', n: 2, enabled: false }, { opId: 'fileName', n: 3, skip: true }];
+  assert.strictEqual(DL.fileNameStep(s, 3).n, 1);
+  assert.strictEqual(DL.fileNameStep(s, 0).n, 1);
+  assert.strictEqual(DL.fileNameStep(s.slice(1), 2), null);
+  assert.strictEqual(DL.fileNameStep(s, -1), null);
+});
 test('split with names but no maximum has unknown columns', () => {
   const p = Object.assign(DL.defaultParams('split'), { column: 'A', separator: ',', names: 'P, Q' });
   assert.strictEqual(DL.predictColumns('split', p, ['A']), null);
@@ -879,7 +936,7 @@ test('every op has metadata and defaults', () => {
     assert.ok(typeof op.summary === 'function', op.id + ' summary');
     op.params.forEach((p) => assert.ok(p.key && p.label && p.type, op.id + ' param'));
   });
-  assert.strictEqual(DL.ops.length, 29);
+  assert.strictEqual(DL.ops.length, 30);
   // Every operation that changes the columns must predict them correctly (or say null).
   const fixture = T(['Full Name', 'Email', 'Amount'], [['John Smith', 'j@x.com', '1'], ['Ann Lee', 'a@y.com', '2']]);
   const cases = {

@@ -153,6 +153,36 @@
     return wrap(param, input);
   };
 
+  // The text of a file name, with buttons that put a placeholder at the caret.
+  renderers.fileName = function (param, value, ctx) {
+    var input = U.el('input', { type: 'text', class: 'form-control form-control-sm', spellcheck: 'false' });
+    input.value = value == null ? '' : value; // the property and not the attribute: it puts the caret at the end
+    input.addEventListener('input', function () { ctx.onChange(input.value, { merge: true }); });
+    var insert = function (text) {
+      input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end');
+      input.focus();
+      ctx.onChange(input.value);
+    };
+    var w = wrap(param, input, true);
+    var simple = DL.FILE_NAME_TOKENS.filter(function (t) { return !t.needs; });
+    w.appendChild(U.el('div', { class: 'token-row' }, simple.map(function (t) {
+      return U.el('button', { type: 'button', class: 'btn btn-outline-secondary btn-sm', title: '{' + t.id + '}', text: t.label, onclick: function () { insert('{' + t.id + '}'); } });
+    })));
+    // A value of the data needs a column, and for one kind a row number too.
+    var kinds = DL.FILE_NAME_TOKENS.filter(function (t) { return t.needs; });
+    var row = U.el('input', { type: 'number', class: 'form-control form-control-sm token-number', min: '1', step: '1', value: '1', 'aria-label': DL.t('fields.rowNumber') });
+    var kind = U.select(kinds.map(function (t) { return { value: t.id, label: t.label }; }), kinds[0].id, function (v) { row.hidden = v !== 'row'; });
+    var column = colSelect(ctx.columns, '');
+    kind.setAttribute('aria-label', DL.t('fields.valueKind'));
+    column.setAttribute('aria-label', DL.t('fields.chooseColumn'));
+    var add = U.el('button', { type: 'button', class: 'btn btn-outline-secondary btn-sm', text: DL.t('fields.insert'), onclick: function () {
+      if (!column.value) { column.focus(); return; }
+      insert(DL.fileNameToken(kind.value, column.value, Math.max(1, Math.floor(Number(row.value)) || 1)));
+    } });
+    w.appendChild(U.el('div', { class: 'token-row' }, [kind, row, column, add]));
+    return w;
+  };
+
   renderers.number = function (param, value, ctx) {
     var input = U.el('input', { type: 'number', class: 'form-control form-control-sm', value: value == null ? '' : value, step: 'any' });
     if (param.min != null) input.min = param.min;

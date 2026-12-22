@@ -139,7 +139,19 @@
           }))
         ]));
       }
+      if (step.opId === 'fileName' && res.hasTable && this.fileName) this.showFileName(step, rbox);
     }
+  };
+
+  // Shows the name that a File Name step gives now. The worker makes it, so the line comes later; a
+  // later update empties the box, and the line then has no place on the page.
+  ConfigView.prototype.showFileName = function (step, box) {
+    var line = U.el('div', { class: 'alert alert-info py-2 mb-0 mt-2', hidden: true });
+    box.appendChild(line);
+    this.fileName(step).then(function (name) {
+      U.append(line, name ? [DL.t('config.fileName') + ' ', U.el('strong', { class: 'text-break', text: name })] : [DL.t('config.fileNameEmpty')]);
+      line.hidden = false;
+    }, function () { /* the worker stopped: the run says so */ });
   };
 
   DL.ConfigView = ConfigView;
