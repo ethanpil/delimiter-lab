@@ -838,6 +838,7 @@
       // The next file is for this workflow, so the settings of the old file do not stay.
       store.setSourceOptions(workflowSourceOptions(wf));
       replace();
+      store.select('source'); // the next thing to do is to open a file
     }, onCancel, replace);
   }
 
