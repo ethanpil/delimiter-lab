@@ -4,6 +4,7 @@ The numbers below 1.0 are the history of the development before 1.0.
 
 ## 1.1 (in development)
 
+- Change: "Clear Data" in the question of a workflow switch opens the new workflow at Source Data (4779ef4).
 - Change: the Download dialog shows a spinner until the name of a File Name step is ready. With "Many files" at batch, the step says that it does not name the zip file (f14ffa4).
 - Change: without a File Name step, a download is named [workflow name]-processed-YYYY-MM-DD__HH-MM-SS. With the step, the Download dialog always shows the name that it gives (40de7b2).
 - Add: the step File Name sets the name that Download suggests, from text and placeholders: the file, the workflow, the date, the time, the counts, the sheet and values of the data (fa90f22).
